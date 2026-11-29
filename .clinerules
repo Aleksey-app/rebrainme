@@ -1,0 +1,43 @@
+## About
+Event-driven system: monitor (RSS poller + FastAPI) -> Redis (broker) -> worker (FastStream + SpaCy NER) -> PostgreSQL.
+All services run via docker-compose. See README.md (Architecture section) for the full plan.
+
+## Stack (do not deviate)
+- Python 3.12
+- Package manager: uv only (uv add / uv sync). Never use pip directly.
+- Formatter & linter: ruff. After EVERY code change run:
+  `uv run ruff format .` and `uv run ruff check .` — fix all issues before committing.
+- Worker handler: FastStream (RedisBroker) only.
+- NER: spaCy with the Russian model ru_core_news_sm. Load the model ONCE at worker startup,
+  not per message. Never commit model weights to the repo.
+- Redis and PostgreSQL via docker-compose only; no local/manual installs in code.
+- All connection params and secrets come from environment (.env / pydantic-settings).
+  Never hardcode anything. Example values in .env.example.
+
+## Code style
+- Full type hints on all functions.
+- Async-first: no blocking calls in async handlers (use httpx for HTTP, asyncpg or SQLAlchemy async for DB).
+- Errors must never crash the service: unreachable RSS feed, malformed XML, or NER failure
+  on a single message — log and continue.
+- News deduplication: UNIQUE constraint on link in DB + Redis SET seen_links in monitor.
+
+## DB schema (do not change without discussion)
+- table news: id SERIAL PK, source TEXT NOT NULL, title TEXT NOT NULL,
+  link TEXT NOT NULL UNIQUE, published_at TIMESTAMPTZ, text TEXT, created_at TIMESTAMPTZ DEFAULT now()
+- table entities: id SERIAL PK, news_id INTEGER FK->news(id) ON DELETE CASCADE,
+  text TEXT NOT NULL, label TEXT NOT NULL, count INTEGER DEFAULT 1
+
+## Message contract (shared/schemas.py, pydantic NewsMessage)
+source: str, title: str, link: str, published_at: datetime | None, text: str
+Publish to the Redis channel "news".
+
+## Monitor endpoints (port 8000)
+GET  /health   -> {"status": "ok"}
+POST /refresh  -> out-of-schedule poll of all feeds, returns {"new_items": N}
+
+## Workflow
+- Architectural changes and new services: PLAN first (describe files and changes in words,
+  wait for user confirmation), then ACT.
+- One logical step = one commit. Conventional commits (feat:, fix:, chore:).
+- Only create files within this structure: services/monitor/, services/worker/, shared/, migrations/.
+- Never commit .venv, __pycache__, .env, model weights.
