@@ -3,7 +3,7 @@
 Event-driven system: monitor (RSS poller + FastAPI) → Redis (broker) → worker (FastStream + SpaCy NER) → PostgreSQL.
 
 ## Architecture
-
+```text
 RSS (РИА, ТАСС, Ъ)
       │  poll каждые 5 мин / POST /refresh
       ▼
@@ -16,6 +16,7 @@ RSS (РИА, ТАСС, Ъ)
                                                    ┌──────▼──────┐
                                                    │ postgres:16 │
                                                    └─────────────┘
+```
 
 **Data flow:**
 1. `monitor` polls RSS feeds on schedule (or via `POST /refresh`)
