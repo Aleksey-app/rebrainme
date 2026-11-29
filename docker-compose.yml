@@ -49,6 +49,22 @@ services:
     networks:
       - app-net
 
+  worker:
+    build:
+      context: "."
+      dockerfile: "services/worker/Dockerfile"
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - POSTGRES_DSN=postgresql://postgres:postgres@postgres:5432/news
+    restart: unless-stopped
+    networks:
+      - app-net
+
 networks:
   app-net:
     driver: bridge

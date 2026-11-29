@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     postgres_dsn: str
     redis_url: str
     poll_interval_seconds: int = 300
-    rss_feeds: str
+    rss_feeds: str = ""
     spacy_model: str = "ru_core_news_sm"
 
     def rss_feed_list(self) -> List[str]:
