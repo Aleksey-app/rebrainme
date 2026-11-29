@@ -101,3 +101,4 @@ LIMIT 20;
 - The SpaCy model `ru_core_news_sm` is baked into the worker image at build time (`RUN uv run python -m spacy download ru_core_news_sm`) — model weights are never committed to the repo.
 - `REDIS_URL=redis://localhost:6379/0` in `.env.example` is for local (host) runs; inside `docker-compose` it is overridden to `redis://redis:6379/0` because containers resolve services by name.
 - RSS feeds are configured in `.env.example` (`RSS_FEEDS`): РИА, Коммерсантъ, ТАСС — см. `RSS_FEEDS` в `.env.example`.
+- Containers run with `uv run --no-sync` so startup does not require network access; dependencies are installed at image build time.

@@ -13,4 +13,4 @@ RUN uv sync --frozen --no-dev
 COPY shared/ ./shared/
 COPY services/monitor/ ./services/monitor/
 
-CMD ["uv", "run", "uvicorn", "services.monitor.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uv", "run", "--no-sync", "uvicorn", "services.monitor.main:app", "--host", "0.0.0.0", "--port", "8000"]
