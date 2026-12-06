@@ -96,7 +96,6 @@ def order_price(order_id: str, request: Request, currency: str = "RUB") -> JSONR
     key = cache.build_key(
         endpoint="/api/v1/orders/{order_id}/price",
         params={"order_id": order_id, "currency": currency},
-        request_id=request_id,
     )
 
     cached = cache.get(key)

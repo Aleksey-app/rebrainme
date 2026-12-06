@@ -32,16 +32,15 @@ class ResponseCache:
         self.misses = 0
 
     @staticmethod
-    def build_key(endpoint: str, params: Mapping[str, Any], request_id: str) -> str:
+    def build_key(endpoint: str, params: Mapping[str, Any]) -> str:
         """Ключ кэша по контексту запроса.
 
         Ключ обязан полностью описывать контекст, иначе есть риск отдать
-        клиенту чужой ответ. Поэтому кладём в него весь контекст запроса.
+        клиенту чужой ответ. Поэтому кладём в него endpoint и params.
         """
         payload = {
             "endpoint": endpoint,
             "params": dict(sorted(params.items())),
-            "request_id": request_id,
         }
         raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -56,9 +55,9 @@ class ResponseCache:
         return None
 
     def set(self, key: str, value: Any) -> None:
-        self._entries.append(Entry(key=key, value=value, expires_at=time.monotonic() + self._ttl))
-        # Записи с истёкшим TTL всё равно не отдаются из get(), так что
-        # отдельная чистка не нужна.
+        now = time.monotonic()
+        self._entries = [e for e in self._entries if e.expires_at > now]
+        self._entries.append(Entry(key=key, value=value, expires_at=now + self._ttl))
 
     @property
     def size(self) -> int:

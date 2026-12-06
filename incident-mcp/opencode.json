@@ -1,0 +1,13 @@
+{
+  "mcp": {
+    "servers": {
+      "incident-mcp": {
+        "type": "local",
+        "command": ["uv", "run", "incident-mcp"],
+        "cwd": ".",
+        "enabled": true,
+        "timeout": 30000
+      }
+    }
+  }
+}

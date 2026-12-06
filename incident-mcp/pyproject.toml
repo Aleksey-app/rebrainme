@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["incident_mcp*"]
+
+[tool.uv]
+package = true
+
+[project]
+name = "incident-mcp"
+version = "0.1.0"
+description = "MCP server on FastMCP for incident analysis"
+requires-python = ">=3.12"
+dependencies = [
+    "fastmcp",
+    "asyncpg",
+    "pydantic-settings",
+]
+
+[project.scripts]
+incident-mcp = "incident_mcp.__main__:main"
+
+[dependency-groups]
+dev = [
+    "ruff",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I"]
+ignore = ["B008"]
+unfixable = ["F401"]
+fixable = ["ALL"]
+
+[tool.ruff.format]
+indent-style = "space"

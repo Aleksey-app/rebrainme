@@ -1,0 +1,48 @@
+diff --git a/api/cache.py b/api/cache.py
+index d44e531..1092014 100644
+--- a/api/cache.py
++++ b/api/cache.py
+@@ -32,16 +32,15 @@ class ResponseCache:
+         self.misses = 0
+ 
+     @staticmethod
+-    def build_key(endpoint: str, params: Mapping[str, Any], request_id: str) -> str:
++    def build_key(endpoint: str, params: Mapping[str, Any]) -> str:
+         """Ключ кэша по контексту запроса.
+ 
+         Ключ обязан полностью описывать контекст, иначе есть риск отдать
+-        клиенту чужой ответ. Поэтому кладём в него весь контекст запроса.
++        клиенту чужой ответ. Поэтому кладём в него endpoint и params.
+         """
+         payload = {
+             "endpoint": endpoint,
+             "params": dict(sorted(params.items())),
+-            "request_id": request_id,
+         }
+         raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+@@ -56,9 +55,9 @@ class ResponseCache:
+         return None
+ 
+     def set(self, key: str, value: Any) -> None:
+-        self._entries.append(Entry(key=key, value=value, expires_at=time.monotonic() + self._ttl))
+-        # Записи с истёкшим TTL всё равно не отдаются из get(), так что
+-        # отдельная чистка не нужна.
++        now = time.monotonic()
++        self._entries = [e for e in self._entries if e.expires_at > now]
++        self._entries.append(Entry(key=key, value=value, expires_at=now + self._ttl))
+ 
+     @property
+     def size(self) -> int:
+diff --git a/api/main.py b/api/main.py
+index e48b939..fd03007 100644
+--- a/api/main.py
++++ b/api/main.py
+@@ -96,7 +96,6 @@ def order_price(order_id: str, request: Request, currency: str = "RUB") -> JSONR
+     key = cache.build_key(
+         endpoint="/api/v1/orders/{order_id}/price",
+         params={"order_id": order_id, "currency": currency},
+-        request_id=request_id,
+     )
+ 
+     cached = cache.get(key)
