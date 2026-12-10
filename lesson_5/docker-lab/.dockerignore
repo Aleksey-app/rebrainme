@@ -1,0 +1,15 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+tests/
+tools/
+scripts/
+Dockerfile*
+.dockerignore
+bench-results.md
+*.txt
+agent-dialogue.json
+trivy-baseline.txt

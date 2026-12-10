@@ -1,0 +1,47 @@
+# Упаковка сервиса Launch Control (шаг 4) — многоступенчатая сборка.
+# - Стейдж builder: uv + разрешение зависимостей в изолированный prefix /opt/deps.
+# - Стейдж runtime: python:3.12-slim без apt, только скопированные пакеты и app/.
+
+# Этап 1: builder
+FROM python:3.12-slim as builder
+
+# Устанавливаем uv (python:3.12-slim уже содержит pip)
+RUN pip install --no-cache-dir --upgrade pip==24.0 \
+    && pip install --no-cache-dir uv
+
+WORKDIR /build
+
+# Копируем манифесты зависимостей
+COPY pyproject.toml uv.lock ./
+
+# Формируем runtime-requirements без dev-зависимостей и без pandas/numpy
+# (pandas/numpy импортирует только tools/analyze_launches.py — не копируется в образ)
+RUN sed -e '/pandas/d' -e '/numpy/d' -e '/^\[project.optional-dependencies\]/,$d' \
+    pyproject.toml | sed -n '/^dependencies = \[/,/^]/p' | sed -e '1d' -e '$d' -e '/^[[:space:]]*#/d' -e 's/^[[:space:]]*"//' -e 's/",*$//' -e '/^[[:space:]]*$/d' > requirements.txt
+
+# Разрешаем зависимости в изолированный prefix /opt/deps.
+# fastapi, uvicorn[standard], pydantic имеют готовые manylinux-wheels для cp312,
+# компиляция (build-essential) не требуется. --no-cache-dir не留ит pip-кэш в слое.
+RUN uv pip install --no-cache-dir --target /opt/deps -r requirements.txt
+
+
+# Этап 2: runtime
+FROM python:3.12-slim
+
+WORKDIR /app
+
+ENV ADMIN_TOKEN=launch-control-dev-token
+ENV PYTHONUNBUFFERED=1
+# Делаем пакеты из /opt/deps видимыми для Python и бинарники (uvicorn) доступными по PATH
+ENV PYTHONPATH=/opt/deps
+ENV PATH=/opt/deps/bin:$PATH
+
+# Копируем ТОЛЬКО установленные Python-пакеты из builder (без uv, pip-кэша, toolchain)
+COPY --from=builder /opt/deps /opt/deps
+
+# Копируем ТОЛЬКО код приложения (без pyproject.toml, tests/, tools/, scripts/)
+COPY app/ ./app/
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
