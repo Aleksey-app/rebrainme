@@ -179,8 +179,8 @@ pyproject.toml** (таблица `dependencies` без секции optional). �
 | --- | --- | --- |
 | score.sh | 0/9 | **9/9** |
 | hadolint | 4 error + warnings | **0 error, 0 warning** |
-| trivy (HIGH,CRITICAL) | 484 (477 пакетов) | <<дозаполнить: сводка trivy на step5>> |
-| dive | 98% efficiency, wasted 47 MB | <<дозаполнить: dive на step5>> |
+| trivy (HIGH,CRITICAL) | 484 (477 пакетов) | 56 пакетов |
+| dive | 98% efficiency, wasted 47 MB | 97% efficiency, wasted 5.7 MB |
 | docker history | 24 слоя, секрет в ENV, тесты в /app | 21 слой, секрета нет, только app/ + /opt/deps |
 
 Замечания к цифрам, чтобы таблица читалась честно:
