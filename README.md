@@ -8,8 +8,7 @@
 
 ## 0. Окружение и версии инструментов
 
-Целевая платформа — локальный Docker-демон (вариант B не требует Kubernetes;
-Helm/kubeconform не использовались). На других версиях цифры могут отличаться.
+Целевая платформа — локальный Docker-демон
 
 | Инструмент | Версия |
 | --- | --- |
@@ -181,7 +180,7 @@ pyproject.toml** (таблица `dependencies` без секции optional). �
 | hadolint | 4 error + warnings | **0 error, 0 warning** |
 | trivy (HIGH,CRITICAL) | 484 (477 пакетов) | 56 пакетов |
 | dive | 98% efficiency, wasted 47 MB | 97% efficiency, wasted 5.7 MB |
-| docker history | 24 слоя, секрет в ENV, тесты в /app | 21 слой, секрета нет, только app/ + /opt/deps |
+| docker history | 24 слоя, секрет в ENV, тесты в /app | 8 слой, секрета нет, только app/ + /opt/deps |
 
 Замечания к цифрам, чтобы таблица читалась честно:
 
@@ -225,7 +224,7 @@ pyproject.toml** (таблица `dependencies` без секции optional). �
 #   docker run -e ADMIN_TOKEN=... launch-control:latest
 #   или: docker run --env-file .env launch-control:latest
 
-FROM python:3.12-slim AS builder
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
 
 RUN pip install --no-cache-dir uv==0.13.8
 
@@ -243,7 +242,7 @@ RUN sed -e '/pandas/d' -e '/numpy/d' \
 RUN uv pip install --no-cache-dir --target /opt/deps -r requirements.txt
 
 
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 WORKDIR /app
 
@@ -266,7 +265,6 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
 > Примечание: строка `pip install --upgrade pip==24.0` из предложений агента
 > удалена при ревью (случай 2 раздела 3). Базовый образ пинится digest'ом
-> `python:3.12-slim@sha256:...` — <<подставить актуальный digest>>.
 
 ## 6. Чем именно пойман каждый дефект (какой слой проверки)
 
@@ -362,7 +360,5 @@ exit 1
 
 ## 9. Приложение: артефакты диалога с агентом
 
-Полные логи сессий opencode сохранены в `agent-dialogue.json` (baseline→step3)
-и `agent-dialogue-step5.json` (шаг 5). Ключевые фрагменты процитированы в
-разделе 2; два случая отклонённых предложений — в разделе 3.
-<<Приложить экспорты всех сессий opencode: baseline, step3, step4, step5.>>
+Полные логи сессий opencode сохранены в `agent-dialogue.json` и `agent-dialogue-step5.json`. 
+Ключевые фрагменты процитированы в разделе 2
