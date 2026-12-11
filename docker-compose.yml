@@ -1,0 +1,28 @@
+services:
+  opencode:
+    build: .
+    working_dir: /workspace
+
+    ports:
+      - "4096:4096"
+
+    env_file:
+      - .env
+
+    environment:
+      OPENCODE_SERVER_USERNAME: admin
+      OPENCODE_SERVER_PASSWORD: admin
+
+    volumes:
+      - ./repository:/workspace
+      - opencode-data:/root/.local/share/opencode
+
+    command:
+      - serve
+      - --hostname
+      - 0.0.0.0
+      - --port
+      - "4096"
+
+volumes:
+  opencode-data:
