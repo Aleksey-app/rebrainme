@@ -1,0 +1,5 @@
+{
+  "model": "opencode/nemotron-3.5-lightning-free",
+  "small_model": "opencode/nemotron-3.5-lightning-free",
+  "agent": { "title": { "model": "opencode/nemotron-3.5-lightning-free" } }
+}
