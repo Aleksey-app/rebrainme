@@ -1,0 +1,25 @@
+[project]
+name = "event-driven"
+version = "0.1.0"
+description = "Event-driven RSS monitor -> Redis -> FastStream + SpaCy NER -> PostgreSQL"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "httpx",
+    "feedparser",
+    "faststream[redis]",
+    "spacy",
+    "pydantic-settings",
+    "asyncpg",
+]
+
+[dependency-groups]
+dev = ["ruff"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
