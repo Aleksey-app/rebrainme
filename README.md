@@ -1,20 +1,111 @@
-# Weather Proxy
-### Сравнительная таблица инструментов
+# Event-driven RSS Monitor
 
-| критерий | OpenCode | Aider | Cline |
-| :--- | :--- | :--- | :--- |
-| **Setup friction (шагов до первого результата)** | **Средний.** Требует установки, настройки конфигурационного файла и ключей API. Запуск в терминале, удобно и понятно. | **Низкий/Средний.** Установка через `pip/uv`. Быстрый запуск (`aider`), но требует настройки `.env` (ключи), понимания команд `/add`, `/clear`. Упёрся в лимиты токенов. Ушло пару дней с непривычки | **Низкий.** Установка расширения в VS Code в 1 клик. Настройка через GUI (выбор провайдера, вставка ключа). Сразу виден контекст и файлы. |
-| **Как подтверждаются edits / shell и виден ли план** | **Явно виден план.** Агент предлагает пошаговый план, просит подтверждения на запуск команд и правки. Высокая степень контроля. | **Скрытый план.** Aider сам решает, что менять, и применяет правки автоматически (или спрашивает `y/n` для новых файлов). Shell-команды выполняет сам. План виден только в логах «Thinking» после факта. | **Явный план и подтверждения.** Cline показывает пошаговый план в чате, спрашивает `Approve` на каждую команду терминала и каждое изменение файла (diff). Полный контроль. |
-| **Audit trail и rollback (как понять и откатить)** | **Встроенный git.** Агент сам коммитит изменения с понятными сообщениями. Легко откатить через `git log` / `git reset`. История диалога хранится локально. | **Автокоммиты.** Aider делает коммит после каждого изменения (по умолчанию). Легко откатить через `/undo` или `git reset`. Проблема: может «намусорить» лишними коммитами. | **История чата + git.** Cline не коммитит сам, оставляя контроль. Есть история изменений в UI (checkpoints), можно откатить файл кнопкой. Плюс стандартный `git diff`. |
+Event-driven system: monitor (RSS poller + FastAPI) → Redis (broker) → worker (FastStream + SpaCy NER) → PostgreSQL.
 
-**Инструмент Cline для сценария контролируемой разработки в IDE**
-*   **Почему:** Он обеспечивает максимальный контроль (human-in-the-loop) через подтверждение каждого действия (edits/shell), наглядно показывает планы имеет в наборе бесплатные модели, не пытаясь самовольно их что-то «улучшить». 
-*   **Trade-offs:** Медленнее из-за постоянных подтверждений. Требует открытого редактора VS Code. При лимитах Groq (8000 TPM) Cline спас, может быстрее съедать токены в сложных задачах.
+## Architecture
+```text
+RSS (РИА, ТАСС, Ъ)
+      │  poll каждые 5 мин / POST /refresh
+      ▼
+┌─────────────┐  publish   ┌─────────┐  consume   ┌──────────────────┐
+│  monitor    │───────────▶ │  redis  │───────────▶ │  worker          │
+│  FastAPI +  │             │(broker) │             │  FastStream +    │
+│  feedparser │             └─────────┘             │  SpaCy ru_core   │
+└─────────────┘                                   └──────┬───────────┘
+                                                         │
+                                                   ┌──────▼──────┐
+                                                   │ postgres:16 │
+                                                   └─────────────┘
+```
 
-**Инструмент Aider для рутинного рефакторинга в терминале**
-*   **Почему:** Идеально подходит для тех, кто умеет пользоваться. Автоматически делает коммиты (удобный audit trail), позволяя быстро накидать базовый код.
-*   **Trade-offs:** Склонен к «самодеятельности» (самовольно правил `settings.py` и ломал markdown, пытаясь «улучшить» README). Терминальный интерфейс (TUI) и необходимость ручного управления контекстом (`/clear`, `/drop`) требуеться очистить контекст '/сlear'. Автоматические коммиты могут засорить историю git, если не настроить.
+**Data flow:**
+1. `monitor` polls RSS feeds on schedule (or via `POST /refresh`)
+2. Each new item is published as a JSON message to the Redis channel `news`
+3. `worker` consumes messages from `news`, runs SpaCy NER, and writes to PostgreSQL
+4. `news` table is deduplicated by `link` (`ON CONFLICT DO NOTHING`)
 
-**Инструмент OpenCode для терминальной разработки с акцентом на прозрачность (через TUI)**
-*   **Почему:** Это современный агент, который делает упор на наглядный пошаговый план и запрос подтверждений, сочетая скорость терминала с безопасностью IDE-плагинов. Имеет хорошую поддержку провайдеров (включая локальные модели).
-*   **Trade-offs:** Не интегрирован в редактор (нет подсветки diff прямо в коде).
+## Stack
+
+- Python 3.12
+- Package manager: `uv`
+- Linter/formatter: `ruff`
+- Monitor: FastAPI, httpx, feedparser, RedisBroker (FastStream)
+- Worker: FastStream (RedisBroker), SpaCy `ru_core_news_sm`, asyncpg
+- Broker: Redis
+- Database: PostgreSQL 16
+
+## Broker choice
+
+Redis выбран как самый простой в эксплуатации брокер. FastStream предоставляет готовый
+RedisBroker с декларативными подписчиками и автоматической pydantic-валидацией, что
+достаточно для ожидаемой нагрузки (десятки сообщений в час) с большим запасом.
+
+Честное ограничение: монитор публикует в Redis pub/sub канал (fire-and-forget) — сообщения,
+опубликованные пока воркер остановлен, теряются. Для production-надёжности естественное улучшение —
+Redis streams.
+
+## Run
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Endpoints (monitor, port 8000):
+
+- `GET  /health` → `{"status": "ok"}`
+- `POST /refresh` → `{"new_items": N}` — out-of-schedule poll of all feeds
+
+Verify:
+
+```bash
+curl http://127.0.0.1:8000/health
+curl -X POST http://127.0.0.1:8000/refresh
+```
+
+Check the database:
+
+```sql
+SELECT n.source, n.title, n.link, e.text, e.label, e.count
+FROM news n
+JOIN entities e ON e.news_id = n.id
+ORDER BY n.created_at DESC
+LIMIT 20;
+```
+
+## Observations: Plan/Act workflow
+
+Проект собирался вехами (M1 skeleton → M2 compose → M3 shared code → M4 monitor → M5 worker → M6 docs).
+Планирование отделялось от генерации кода: сильная модель/архитектор составляла план, дешёвая модель
+выполняла рутинную реалификацию.
+
+Найдено и исправлено пять интеграционных багов, все на границах компонентов:
+
+1. Галлюцинированный API: код вызывал несуществующий атрибут `RedisBroker.redis` для низкоуровнего
+   `SADD` — пойман smoke-тестом. Исправлено разделением FastStream (только `publish`) и отдельного
+   клиента `redis.asyncio` (dedup).
+2. Сетевые контейнеры: `REDIS_URL=localhost` внутри контейнера вместо `redis://redis:6379/0` — модель
+   не знала runtime-окружения.
+3. Контракт `.env`: переменные `POSTGRES_*`, потребляемые docker compose, вызывали `extra_forbidden`
+   в pydantic-settings — два потребителя одного конфиг-файла.
+4. Сигнатура lifespan FastStream: эта версия не инжектит объект приложения — исправлено параметр-less
+   `lifespan()` с module-level state.
+5. Несоответствие сериализации: монитор опубликовал JSON-строку, подписчик ждал dict — исправлено
+   через `model_validate_json` на сыром теле.
+
+Выводы: все пять багов были на интерфейсах, ни один не в бизнес-логике. Дешёвая модель экономит
+бюджет на рутинной генерации, но требует явных контрактов в промптах (CRITICAL блоки помогали)
+и smoke-теста после каждого шага. Чекпоинты/коммиты использовались для чистого отката неудач.
+
+## Notes
+
+- The SpaCy model `ru_core_news_sm` is baked into the worker image at build time (`RUN uv run python -m spacy download ru_core_news_sm`) — model weights are never committed to the repo.
+- `REDIS_URL=redis://localhost:6379/0` in `.env.example` is for local (host) runs; inside `docker-compose` it is overridden to `redis://redis:6379/0` because containers resolve services by name.
+- RSS feeds are configured in `.env.example` (`RSS_FEEDS`): РИА, Коммерсантъ, ТАСС — см. `RSS_FEEDS` в `.env.example`.
+- Containers run with `uv run --no-sync` so startup does not require network access; dependencies are installed at image build time.
+
+## Result
+
+Пример вывода воркера: новости из трёх агентств и извлечённые SpaCy-сущности (PER / ORG / LOC) в PostgreSQL:
+
+![Entities extracted by the worker](docs/img/db-output.png)
